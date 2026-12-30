@@ -1,0 +1,172 @@
+namespace cosmic_hero_dash
+
+// =========================================================
+// Shared constants, IDs, PRNG, and flat @repr(C) helpers
+// Pure functions only — zero side effects, zero globals.
+// =========================================================
+
+// Modes (returned/tracked by JS shell for switching tick/input exports)
+pub const MODE_RUN: i32 = 0
+pub const MODE_BOSS: i32 = 1
+
+// Player input actions
+pub const INPUT_NONE: i32 = 0
+pub const INPUT_LEFT: i32 = 1
+pub const INPUT_RIGHT: i32 = 2
+pub const INPUT_JUMP: i32 = 3
+pub const INPUT_SLIDE: i32 = 4
+pub const INPUT_ABILITY: i32 = 5
+pub const INPUT_TAP: i32 = 6      // used during world stunt micro-sequences & boss opening attacks
+
+// Heroes (order matches unlock progression)
+// Note: fan-made tribute skins — see character-select comment in web/js/main.js
+pub const HERO_ASTRONAUT: i32 = 0  // default unlocked: zero-g glide (ignores gaps)
+pub const HERO_NARUTO: i32 = 1     // unlocked after Boss 1: speed-boost dash
+pub const HERO_GOJO: i32 = 2       // unlocked after Boss 2: invincibility shield (absorbs 1 hit)
+pub const HERO_TANJIRO: i32 = 3    // unlocked after Boss 3: score/coin multiplier burst
+
+// Worlds
+pub const WORLD_CITY: i32 = 0      // crane-swing timed-tap stunt
+pub const WORLD_TEMPLE: i32 = 1    // pillar-leap timed-tap stunt
+pub const WORLD_DESERT: i32 = 2    // canyon-grapple timed-tap stunt
+pub const WORLD_MOUNTAIN: i32 = 3  // zip-line timed-tap stunt
+
+// Obstacle types (RUN mode)
+pub const OBS_NONE: i32 = 0
+pub const OBS_LOW: i32 = 1         // jump over
+pub const OBS_HIGH: i32 = 2        // slide under
+pub const OBS_GAP: i32 = 3         // jump over (ignored by Astronaut zero-g glide)
+pub const OBS_MOVING: i32 = 4      // moving hazard across lanes
+
+// Collectible / Power-up types (RUN mode)
+pub const ITEM_NONE: i32 = 0
+pub const ITEM_COIN: i32 = 1
+pub const ITEM_GEM: i32 = 2
+pub const ITEM_MAGNET: i32 = 3
+pub const ITEM_SPEED: i32 = 4
+pub const ITEM_SHIELD: i32 = 5
+pub const ITEM_RACCOON: i32 = 6    // Talking Tom Hero Dash style raccoon bandit — smash for points + meter!
+
+// Run status
+pub const RUN_PLAYING: i32 = 0
+pub const RUN_GAME_OVER: i32 = 1
+pub const RUN_BOSS_READY: i32 = 2
+
+// Boss status
+pub const BOSS_PLAYING: i32 = 0
+pub const BOSS_WIN: i32 = 1
+pub const BOSS_LOSE: i32 = 2
+
+// Boss hazard types
+pub const BHAZ_NONE: i32 = 0
+pub const BHAZ_LOW: i32 = 1        // jump over
+pub const BHAZ_HIGH: i32 = 2       // slide under
+pub const BHAZ_BLOCK: i32 = 3      // dodge lane
+
+// Tunable gameplay constants
+pub const LEVEL_DISTANCE_THRESHOLD: f32 = 1000.0
+pub const BASE_SPEED: f32 = 22.0
+pub const SPEED_SCALE: f32 = 0.018
+pub const MAX_SPEED: f32 = 46.0
+
+pub const MAX_OBSTACLES: i32 = 10
+pub const MAX_ITEMS: i32 = 18
+pub const MAX_BOSS_HAZARDS: i32 = 10
+
+// Deterministic 32-bit xorshift PRNG (pure: takes and returns state)
+pub fn rng_next(state: u32) -> u32 {
+    let x = state
+    if x == 0 {
+        x = 2463534242
+    }
+    x = x ^ (x << 13)
+    x = x ^ (x >> 17)
+    x = x ^ (x << 5)
+    x
+}
+
+// Convert PRNG output into [0, max_exclusive)
+pub fn rng_range(state: u32, max_exclusive: i32) -> i32 {
+    if max_exclusive <= 1 {
+        return 0
+    }
+    let m = max_exclusive.to_u32()
+    (state % m).to_i32()
+}
+
+// Clamp f32 into [lo, hi]
+pub fn clamp_f32(v: f32, lo: f32, hi: f32) -> f32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+// Clamp i32 into [lo, hi]
+pub fn clamp_i32(v: i32, lo: i32, hi: i32) -> i32 {
+    if v < lo { lo } else if v > hi { hi } else { v }
+}
+
+// Abs for f32
+pub fn abs_f32(v: f32) -> f32 {
+    if v < 0.0 { 0.0 - v } else { v }
+}
+
+// Difficulty curve: speed = min(MAX_SPEED, BASE_SPEED + distance * SPEED_SCALE)
+pub fn calc_run_speed(distance: f32, boost_active: bool) -> f32 {
+    let s = BASE_SPEED + distance * SPEED_SCALE
+    let capped = if s > MAX_SPEED { MAX_SPEED } else { s }
+    if boost_active { capped * 1.45 } else { capped }
+}
+
+// Hero ability duration (seconds)
+pub fn hero_ability_duration(hero: i32) -> f32 {
+    if hero == HERO_ASTRONAUT { 4.5 }
+    else if hero == HERO_NARUTO { 3.0 }
+    else if hero == HERO_GOJO { 5.0 }
+    else { 4.5 }
+}
+
+// Hero ability cooldown (seconds)
+pub fn hero_ability_cooldown(hero: i32) -> f32 {
+    if hero == HERO_ASTRONAUT { 10.0 }
+    else if hero == HERO_NARUTO { 9.0 }
+    else if hero == HERO_GOJO { 14.0 }
+    else { 12.0 }
+}
+
+// Combo multiplier from consecutive coins collected without getting hit
+pub fn combo_multiplier(combo: i32) -> i32 {
+    if combo >= 30 { 5 }
+    else if combo >= 20 { 4 }
+    else if combo >= 12 { 3 }
+    else if combo >= 5 { 2 }
+    else { 1 }
+}
+
+// =========================================================
+// Flat @repr(C) snapshots & state structs for WASM interop
+// =========================================================
+
+@repr(C) @derive(Copy)
+pub struct ObstacleSlot {
+    kind: i32
+    lane: i32
+    z: f32
+    move_dir: i32
+    move_timer: f32
+    passed: i32
+}
+
+@repr(C) @derive(Copy)
+pub struct ItemSlot {
+    kind: i32
+    lane: i32
+    z: f32
+    collected: i32
+}
+
+@repr(C) @derive(Copy)
+pub struct BossHazardSlot {
+    kind: i32
+    lane: i32
+    z: f32
+    hit_done: i32
+}

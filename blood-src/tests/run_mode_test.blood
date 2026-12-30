@@ -1,0 +1,73 @@
+namespace cosmic_hero_dash
+
+test "run lane switching and clamping" {
+    let s = run_new(HERO_ASTRONAUT, WORLD_CITY, 42)
+    assert s.lane == 1
+    run_input(mut s, INPUT_LEFT)
+    assert s.lane == 0
+    run_input(mut s, INPUT_LEFT)
+    assert s.lane == 0
+    run_input(mut s, INPUT_RIGHT)
+    run_input(mut s, INPUT_RIGHT)
+    run_input(mut s, INPUT_RIGHT)
+    assert s.lane == 2
+}
+
+test "run jump and slide kinematics" {
+    let s = run_new(HERO_ASTRONAUT, WORLD_CITY, 42)
+    run_input(mut s, INPUT_JUMP)
+    assert s.jumping == 1
+    run_tick(mut s, 0.04)
+    assert s.y > 0.0
+
+    run_input(mut s, INPUT_SLIDE)
+    assert s.sliding == 1
+    assert s.slide_timer > 0.0
+}
+
+test "run shield absorbs one hit and resets combo" {
+    let s = run_new(HERO_ASTRONAUT, WORLD_CITY, 7)
+    s.shield_active = 1
+    s.combo = 12
+    s.multiplier = combo_multiplier(12)
+    assert s.multiplier == 3
+    s.obstacles[0] = ObstacleSlot { kind: OBS_LOW, lane: 1, z: 0.5, move_dir: 1, move_timer: 0.0, passed: 0 }
+    run_tick(mut s, 0.016)
+    assert s.status == RUN_PLAYING
+    assert s.shield_active == 0
+    assert s.combo == 0
+    assert s.multiplier == 1
+}
+
+test "run astronaut glide ignores gap obstacle" {
+    let s = run_new(HERO_ASTRONAUT, WORLD_CITY, 7)
+    run_input(mut s, INPUT_ABILITY)
+    assert s.ability_timer > 0.0
+    s.obstacles[0] = ObstacleSlot { kind: OBS_GAP, lane: 1, z: 0.2, move_dir: 1, move_timer: 0.0, passed: 0 }
+    run_tick(mut s, 0.016)
+    assert s.status == RUN_PLAYING
+}
+
+test "run unshielded collision triggers game over" {
+    let s = run_new(HERO_NARUTO, WORLD_TEMPLE, 7)
+    s.obstacles[0] = ObstacleSlot { kind: OBS_HIGH, lane: 1, z: 0.2, move_dir: 1, move_timer: 0.0, passed: 0 }
+    run_tick(mut s, 0.016)
+    assert s.status == RUN_GAME_OVER
+}
+
+test "run reaches boss threshold" {
+    let s = run_new(HERO_ASTRONAUT, WORLD_CITY, 9)
+    s.distance = LEVEL_DISTANCE_THRESHOLD - 0.5
+    run_tick(mut s, 0.05)
+    assert s.status == RUN_BOSS_READY
+}
+
+test "run smash raccoon scores points and fills meter" {
+    let s = run_new(HERO_ASTRONAUT, WORLD_CITY, 7)
+    s.items[0] = ItemSlot { kind: ITEM_RACCOON, lane: 1, z: 0.5, collected: 0 }
+    run_tick(mut s, 0.016)
+    assert s.raccoons == 1
+    assert s.raccoon_meter == 1
+    assert s.score >= 50
+    assert (s.event_flags & 256) == 256
+}

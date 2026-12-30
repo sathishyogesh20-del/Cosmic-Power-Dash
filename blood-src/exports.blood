@@ -1,0 +1,159 @@
+namespace cosmic_hero_dash
+
+// =========================================================
+// WASM / C ABI export surface
+// JS allocates state buffers with blood_alloc(size, 16)
+// and passes their pointers to these pure functions.
+// =========================================================
+
+// ---------- RUN MODE EXPORTS ----------
+
+@export("run_state_size")
+pub fn wasm_run_state_size() -> i32 {
+    std.mem.size_of<RunState>().to_i32()
+}
+
+@export("run_init")
+pub fn wasm_run_init(mut s: RunState, hero: i32, world: i32, seed: u32) {
+    s = run_new(hero, world, seed)
+}
+
+@export("run_step")
+pub fn wasm_run_step(mut s: RunState, dt: f32) {
+    run_tick(mut s, dt)
+}
+
+@export("run_send_input")
+pub fn wasm_run_send_input(mut s: RunState, action: i32) {
+    run_input(mut s, action)
+}
+
+@export("run_get_status") pub fn wasm_run_get_status(s: RunState) -> i32 { s.status }
+@export("run_get_hero") pub fn wasm_run_get_hero(s: RunState) -> i32 { s.hero }
+@export("run_get_world") pub fn wasm_run_get_world(s: RunState) -> i32 { s.world }
+@export("run_get_lane") pub fn wasm_run_get_lane(s: RunState) -> i32 { s.lane }
+@export("run_get_lane_x") pub fn wasm_run_get_lane_x(s: RunState) -> f32 { s.lane_x }
+@export("run_get_y") pub fn wasm_run_get_y(s: RunState) -> f32 { s.y }
+@export("run_get_jumping") pub fn wasm_run_get_jumping(s: RunState) -> i32 { s.jumping }
+@export("run_get_sliding") pub fn wasm_run_get_sliding(s: RunState) -> i32 { s.sliding }
+@export("run_get_distance") pub fn wasm_run_get_distance(s: RunState) -> f32 { s.distance }
+@export("run_get_level_threshold") pub fn wasm_run_get_level_threshold(s: RunState) -> f32 { s.level_threshold }
+@export("run_get_speed") pub fn wasm_run_get_speed(s: RunState) -> f32 { s.speed }
+@export("run_get_score") pub fn wasm_run_get_score(s: RunState) -> i32 { s.score }
+@export("run_get_coins") pub fn wasm_run_get_coins(s: RunState) -> i32 { s.coins }
+@export("run_get_gems") pub fn wasm_run_get_gems(s: RunState) -> i32 { s.gems }
+@export("run_get_combo") pub fn wasm_run_get_combo(s: RunState) -> i32 { s.combo }
+@export("run_get_multiplier") pub fn wasm_run_get_multiplier(s: RunState) -> i32 { s.multiplier }
+@export("run_get_raccoons") pub fn wasm_run_get_raccoons(s: RunState) -> i32 { s.raccoons }
+@export("run_get_raccoon_meter") pub fn wasm_run_get_raccoon_meter(s: RunState) -> i32 { s.raccoon_meter }
+@export("run_get_magnet_timer") pub fn wasm_run_get_magnet_timer(s: RunState) -> f32 { s.magnet_timer }
+@export("run_get_speed_timer") pub fn wasm_run_get_speed_timer(s: RunState) -> f32 { s.speed_timer }
+@export("run_get_shield") pub fn wasm_run_get_shield(s: RunState) -> i32 { if s.shield_active == 1 || s.ability_shield == 1 { 1 } else { 0 } }
+@export("run_get_invuln") pub fn wasm_run_get_invuln(s: RunState) -> f32 { s.invuln_timer }
+@export("run_get_ability_timer") pub fn wasm_run_get_ability_timer(s: RunState) -> f32 { s.ability_timer }
+@export("run_get_ability_cooldown") pub fn wasm_run_get_ability_cooldown(s: RunState) -> f32 { s.ability_cooldown }
+@export("run_get_stunt_active") pub fn wasm_run_get_stunt_active(s: RunState) -> i32 { s.stunt_active }
+@export("run_get_stunt_taps_done") pub fn wasm_run_get_stunt_taps_done(s: RunState) -> i32 { s.stunt_taps_done }
+@export("run_get_stunt_taps_needed") pub fn wasm_run_get_stunt_taps_needed(s: RunState) -> i32 { s.stunt_taps_needed }
+@export("run_get_stunt_window_pos") pub fn wasm_run_get_stunt_window_pos(s: RunState) -> f32 { s.stunt_window_pos }
+@export("run_get_stunt_feedback") pub fn wasm_run_get_stunt_feedback(s: RunState) -> i32 { s.stunt_feedback }
+@export("run_get_events") pub fn wasm_run_get_events(s: RunState) -> i32 { s.event_flags }
+
+@export("run_get_obs_kind")
+pub fn wasm_run_get_obs_kind(s: RunState, idx: i32) -> i32 {
+    if idx < 0 || idx >= MAX_OBSTACLES { return OBS_NONE }
+    s.obstacles[idx.to_u64()].kind
+}
+
+@export("run_get_obs_lane")
+pub fn wasm_run_get_obs_lane(s: RunState, idx: i32) -> i32 {
+    if idx < 0 || idx >= MAX_OBSTACLES { return 0 }
+    s.obstacles[idx.to_u64()].lane
+}
+
+@export("run_get_obs_z")
+pub fn wasm_run_get_obs_z(s: RunState, idx: i32) -> f32 {
+    if idx < 0 || idx >= MAX_OBSTACLES { return 0.0 }
+    s.obstacles[idx.to_u64()].z
+}
+
+@export("run_get_item_kind")
+pub fn wasm_run_get_item_kind(s: RunState, idx: i32) -> i32 {
+    if idx < 0 || idx >= MAX_ITEMS { return ITEM_NONE }
+    s.items[idx.to_u64()].kind
+}
+
+@export("run_get_item_lane")
+pub fn wasm_run_get_item_lane(s: RunState, idx: i32) -> i32 {
+    if idx < 0 || idx >= MAX_ITEMS { return 0 }
+    s.items[idx.to_u64()].lane
+}
+
+@export("run_get_item_z")
+pub fn wasm_run_get_item_z(s: RunState, idx: i32) -> f32 {
+    if idx < 0 || idx >= MAX_ITEMS { return 0.0 }
+    s.items[idx.to_u64()].z
+}
+
+// ---------- BOSS MODE EXPORTS ----------
+
+@export("boss_state_size")
+pub fn wasm_boss_state_size() -> i32 {
+    std.mem.size_of<BossState>().to_i32()
+}
+
+@export("boss_init")
+pub fn wasm_boss_init(mut s: BossState, boss_id: i32, hero: i32, seed: u32) {
+    s = boss_new(boss_id, hero, seed)
+}
+
+@export("boss_step")
+pub fn wasm_boss_step(mut s: BossState, dt: f32) {
+    boss_tick(mut s, dt)
+}
+
+@export("boss_send_input")
+pub fn wasm_boss_send_input(mut s: BossState, action: i32) {
+    boss_input(mut s, action)
+}
+
+@export("boss_get_status") pub fn wasm_boss_get_status(s: BossState) -> i32 { s.status }
+@export("boss_get_boss_id") pub fn wasm_boss_get_boss_id(s: BossState) -> i32 { s.boss_id }
+@export("boss_get_hp") pub fn wasm_boss_get_hp(s: BossState) -> i32 { s.boss_hp }
+@export("boss_get_max_hp") pub fn wasm_boss_get_max_hp(s: BossState) -> i32 { s.boss_max_hp }
+@export("boss_get_phase") pub fn wasm_boss_get_phase(s: BossState) -> i32 { s.boss_phase }
+@export("boss_get_boss_lane") pub fn wasm_boss_get_boss_lane(s: BossState) -> i32 { s.boss_lane }
+@export("boss_get_player_hp") pub fn wasm_boss_get_player_hp(s: BossState) -> i32 { s.player_hp }
+@export("boss_get_player_max_hp") pub fn wasm_boss_get_player_max_hp(s: BossState) -> i32 { s.player_max_hp }
+@export("boss_get_lane") pub fn wasm_boss_get_lane(s: BossState) -> i32 { s.lane }
+@export("boss_get_lane_x") pub fn wasm_boss_get_lane_x(s: BossState) -> f32 { s.lane_x }
+@export("boss_get_y") pub fn wasm_boss_get_y(s: BossState) -> f32 { s.y }
+@export("boss_get_jumping") pub fn wasm_boss_get_jumping(s: BossState) -> i32 { s.jumping }
+@export("boss_get_sliding") pub fn wasm_boss_get_sliding(s: BossState) -> i32 { s.sliding }
+@export("boss_get_shield") pub fn wasm_boss_get_shield(s: BossState) -> i32 { s.shield_active }
+@export("boss_get_invuln") pub fn wasm_boss_get_invuln(s: BossState) -> f32 { s.invuln_timer }
+@export("boss_get_ability_timer") pub fn wasm_boss_get_ability_timer(s: BossState) -> f32 { s.ability_timer }
+@export("boss_get_ability_cooldown") pub fn wasm_boss_get_ability_cooldown(s: BossState) -> f32 { s.ability_cooldown }
+@export("boss_get_opening_active") pub fn wasm_boss_get_opening_active(s: BossState) -> i32 { s.opening_active }
+@export("boss_get_opening_lane") pub fn wasm_boss_get_opening_lane(s: BossState) -> i32 { s.opening_lane }
+@export("boss_get_opening_timer") pub fn wasm_boss_get_opening_timer(s: BossState) -> f32 { s.opening_timer }
+@export("boss_get_tokens") pub fn wasm_boss_get_tokens(s: BossState) -> i32 { s.tokens_awarded }
+@export("boss_get_events") pub fn wasm_boss_get_events(s: BossState) -> i32 { s.event_flags }
+
+@export("boss_get_hazard_kind")
+pub fn wasm_boss_get_hazard_kind(s: BossState, idx: i32) -> i32 {
+    if idx < 0 || idx >= MAX_BOSS_HAZARDS { return BHAZ_NONE }
+    s.hazards[idx.to_u64()].kind
+}
+
+@export("boss_get_hazard_lane")
+pub fn wasm_boss_get_hazard_lane(s: BossState, idx: i32) -> i32 {
+    if idx < 0 || idx >= MAX_BOSS_HAZARDS { return 0 }
+    s.hazards[idx.to_u64()].lane
+}
+
+@export("boss_get_hazard_z")
+pub fn wasm_boss_get_hazard_z(s: BossState, idx: i32) -> f32 {
+    if idx < 0 || idx >= MAX_BOSS_HAZARDS { return 0.0 }
+    s.hazards[idx.to_u64()].z
+}

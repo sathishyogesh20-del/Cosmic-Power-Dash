@@ -1,0 +1,43 @@
+namespace cosmic_hero_dash
+
+test "boss initial state scales with boss_id" {
+    let b0 = boss_new(0, HERO_ASTRONAUT, 11)
+    let b3 = boss_new(3, HERO_TANJIRO, 11)
+    assert b0.boss_hp == 5
+    assert b3.boss_hp == 11
+    assert b0.status == BOSS_PLAYING
+    assert b0.player_hp == 3
+}
+
+test "boss opening window lands hit and triggers win" {
+    let b = boss_new(0, HERO_ASTRONAUT, 11)
+    b.boss_hp = 1
+    b.opening_active = 1
+    b.opening_lane = 1
+    b.lane = 1
+    boss_input(mut b, INPUT_TAP)
+    assert b.boss_hp == 0
+    assert b.status == BOSS_WIN
+    assert b.tokens_awarded >= 1
+}
+
+test "boss hazard reduces player hp and loses encounter" {
+    let b = boss_new(0, HERO_ASTRONAUT, 11)
+    b.player_hp = 1
+    b.hazards[0] = BossHazardSlot { kind: BHAZ_BLOCK, lane: 1, z: 0.2, hit_done: 0 }
+    boss_tick(mut b, 0.016)
+    assert b.player_hp == 0
+    assert b.status == BOSS_LOSE
+}
+
+test "boss gojo ability absorbs one hit" {
+    let b = boss_new(0, HERO_GOJO, 11)
+    b.player_hp = 1
+    boss_input(mut b, INPUT_ABILITY)
+    assert b.shield_active == 1
+    b.hazards[0] = BossHazardSlot { kind: BHAZ_BLOCK, lane: 1, z: 0.2, hit_done: 0 }
+    boss_tick(mut b, 0.016)
+    assert b.status == BOSS_PLAYING
+    assert b.player_hp == 1
+    assert b.shield_active == 0
+}

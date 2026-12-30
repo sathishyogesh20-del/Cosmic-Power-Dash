@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#091029" />
+  <title>Cosmic Hero Dash — 3D</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" href="./icons/192x192.png" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #050918; color: #f8fafc; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    #game-canvas { width: 100%; height: 100%; display: block; touch-action: none; }
+    .hidden { display: none !important; }
+
+    /* Top bar floating utility controls */
+    .top-right { position: absolute; top: 14px; right: 14px; display: flex; gap: 8px; z-index: 20; }
+    .icon-btn { background: rgba(15,23,42,0.72); border: 1px solid rgba(148,163,184,0.32); color: #fff; border-radius: 999px; width: 40px; height: 40px; font-size: 16px; cursor: pointer; backdrop-filter: blur(10px); transition: transform 0.12s ease; }
+    .icon-btn:active { transform: scale(0.92); }
+
+    /* Glassy HUD */
+    #hud { position: absolute; top: 14px; left: 14px; right: 64px; pointer-events: none; display: flex; flex-direction: column; gap: 8px; z-index: 15; }
+    .hud-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .pill { background: rgba(9,16,41,0.68); border: 1px solid rgba(125,211,252,0.28); border-radius: 999px; padding: 7px 14px; font-weight: 800; font-size: 13px; backdrop-filter: blur(10px); box-shadow: 0 4px 16px rgba(0,0,0,0.3); }
+    .pill button { pointer-events: auto; background: none; border: none; color: #fff; font-size: 14px; cursor: pointer; }
+    .level-bar { width: 180px; height: 6px; background: rgba(15,23,42,0.75); border-radius: 999px; overflow: hidden; border: 1px solid rgba(148,163,184,0.2); }
+    #level-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #a855f7); transition: width 0.1s linear; }
+
+    #boss-hud { max-width: 380px; background: rgba(15,23,42,0.82); border: 1px solid rgba(244,63,94,0.55); border-radius: 14px; padding: 10px 14px; backdrop-filter: blur(10px); }
+    .boss-bar-bg { width: 100%; height: 12px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 6px; }
+    #boss-hp-fill { height: 100%; background: linear-gradient(90deg, #f43f5e, #fb923c); transition: width 0.15s ease; }
+
+    /* Stunt & Boss Opening floating banners */
+    .floating-banner { position: absolute; top: 32%; left: 50%; transform: translateX(-50%); background: rgba(9,16,41,0.86); border: 2px solid #fde047; border-radius: 16px; padding: 12px 20px; text-align: center; z-index: 16; pointer-events: none; min-width: 240px; backdrop-filter: blur(8px); }
+    #stunt-title { font-weight: 900; font-size: 15px; color: #fde047; margin-bottom: 8px; }
+    .stunt-track { position: relative; width: 220px; height: 16px; background: #334155; border-radius: 999px; overflow: hidden; margin: 0 auto; }
+    .stunt-sweet { position: absolute; left: 25%; width: 50%; height: 100%; background: #22c55e; }
+    #stunt-needle { position: absolute; top: -2px; width: 6px; height: 20px; background: #fff; border-radius: 3px; transform: translateX(-50%); }
+    #opening-banner { border-color: #22c55e; color: #86efac; font-weight: 900; font-size: 16px; }
+
+    /* Bottom Controls + Thumb Quick-Dodge Pad */
+    #touch-controls { position: absolute; bottom: 16px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; z-index: 15; max-width: 720px; margin: 0 auto; gap: 8px; }
+    #touch-controls button { pointer-events: auto; border-radius: 16px; padding: 12px 16px; font-weight: 900; font-size: 13px; color: #fff; cursor: pointer; background: rgba(15,23,42,0.74); border: 2px solid rgba(148,163,184,0.34); backdrop-filter: blur(10px); transition: transform 0.08s ease; }
+    #touch-controls button:active { transform: scale(0.9); background: rgba(56,189,248,0.45); }
+    #ability-btn.ready { background: linear-gradient(135deg, #0284c7, #6366f1); border-color: #7dd3fc; box-shadow: 0 0 22px rgba(56,189,248,0.55); }
+    .dpad { display: flex; gap: 6px; align-items: center; }
+    .dpad button { padding: 11px 13px; font-size: 16px; border-radius: 14px; }
+
+    /* Active power-up badges & floating toast */
+    #powerup-bar { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pu-pill { background: rgba(15,23,42,0.82); border: 1px solid #38bdf8; border-radius: 999px; padding: 4px 10px; font-size: 11px; font-weight: 800; color: #fff; }
+    .pu-pill.mag { border-color: #ec4899; color: #f9a8d4; }
+    .pu-pill.spd { border-color: #22c55e; color: #86efac; }
+    .pu-pill.shd { border-color: #38bdf8; color: #bae6fd; }
+    #toast { position: absolute; top: 21%; left: 50%; transform: translateX(-50%); font-size: 18px; font-weight: 900; color: #fde047; text-shadow: 0 2px 12px rgba(0,0,0,0.85); pointer-events: none; z-index: 17; opacity: 0; transition: opacity 0.2s ease, transform 0.2s ease; }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(-8px); }
+    #speed-fx { position: absolute; inset: 0; pointer-events: none; z-index: 12; opacity: 0; transition: opacity 0.2s ease; background: radial-gradient(circle at center, transparent 52%, rgba(56,189,248,0.28) 100%); }
+    #speed-fx.on { opacity: 1; }
+
+    /* Overlays */
+    .overlay { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(5,9,24,0.45) 0%, rgba(5,9,24,0.78) 100%); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; text-align: center; gap: 16px; z-index: 18; }
+    .panel { background: rgba(9,16,41,0.74); border: 1px solid rgba(125,211,252,0.28); border-radius: 24px; padding: 28px 24px; backdrop-filter: blur(14px); display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 420px; width: 100%; box-shadow: 0 20px 60px rgba(0,0,0,0.55); }
+    .title { font-size: 32px; font-weight: 900; letter-spacing: 0.8px; background: linear-gradient(90deg, #7dd3fc, #c084fc, #fb923c); -webkit-background-clip: text; color: transparent; }
+    .subtitle { color: #cbd5e1; font-size: 13px; line-height: 1.4; }
+    .meta-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .btn { background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #fff; border: none; border-radius: 14px; padding: 14px 28px; font-size: 16px; font-weight: 900; cursor: pointer; width: 100%; max-width: 240px; box-shadow: 0 10px 26px rgba(14,165,233,0.38); transition: transform 0.12s ease; }
+    .btn:active { transform: scale(0.96); }
+    .btn.secondary { background: rgba(30,41,59,0.9); border: 1px solid rgba(148,163,184,0.38); box-shadow: none; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+    .chip { background: rgba(30,41,59,0.85); color: #e2e8f0; border: 1px solid rgba(148,163,184,0.32); border-radius: 999px; padding: 8px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+    .chip.active { background: #0284c7; border-color: #7dd3fc; }
+    .chip:disabled { opacity: 0.45; cursor: not-allowed; }
+    .char-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
+    .char-card { background: rgba(15,23,42,0.88); border: 2px solid rgba(148,163,184,0.25); border-radius: 16px; padding: 14px 10px; color: #f8fafc; display: flex; flex-direction: column; align-items: center; gap: 6px; cursor: pointer; }
+    .char-card.active { border-color: #38bdf8; box-shadow: 0 0 18px rgba(56,189,248,0.4); }
+    .char-card:disabled { opacity: 0.45; cursor: not-allowed; }
+    .swatch { width: 42px; height: 42px; border-radius: 50%; border: 4px solid #38bdf8; }
+    .stat-box { background: rgba(15,23,42,0.85); border: 1px solid rgba(148,163,184,0.25); border-radius: 16px; padding: 14px 20px; width: 100%; display: flex; flex-direction: column; gap: 6px; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <div class="top-right">
+      <button id="cam-btn" class="chip" title="Cycle Camera Angle (C)">📷 Auto</button>
+      <button id="install-btn" class="chip hidden">Install App</button>
+      <button id="sound-btn" class="icon-btn" title="Toggle Sound">🔊</button>
+    </div>
+
+    <div id="hud" class="hidden">
+      <div class="hud-row">
+        <div class="pill">SCORE <span id="hud-score">0</span> · <span id="hud-mult">1x</span></div>
+        <div class="pill">🪙 <span id="hud-coins">0</span> · <span id="hud-dist">0m</span> · <span id="hud-spd">22</span> km/h</div>
+        <div class="pill"><button id="pause-btn" title="Pause">⏸</button></div>
+      </div>
+      <div class="level-bar"><div id="level-progress-fill"></div></div>
+      <div class="hud-row" style="gap:6px">
+        <div class="pill" style="padding:4px 10px;font-size:11px;display:flex;align-items:center;gap:6px">
+          <span>🦝 <span id="hud-raccoons">0</span></span>
+          <span style="display:inline-block;width:72px;height:6px;background:#1e293b;border-radius:999px;overflow:hidden">
+            <span id="raccoon-meter-fill" style="display:block;height:100%;width:0%;background:linear-gradient(90deg,#f97316,#fde047);transition:width 0.15s ease"></span>
+          </span>
+        </div>
+        <div id="powerup-bar"></div>
+      </div>
+      <div id="boss-hud" class="hidden">
+        <div class="hud-row" style="justify-content:space-between">
+          <strong id="boss-name">BOSS</strong>
+          <span id="boss-player-hp">❤❤❤</span>
+        </div>
+        <div class="boss-bar-bg"><div id="boss-hp-fill" style="width:100%"></div></div>
+      </div>
+    </div>
+
+    <div id="stunt-banner" class="floating-banner hidden">
+      <div id="stunt-title">STUNT!</div>
+      <div class="stunt-track">
+        <div class="stunt-sweet"></div>
+        <div id="stunt-needle"></div>
+      </div>
+    </div>
+    <div id="speed-fx"></div>
+    <div id="toast"></div>
+    <div id="opening-banner" class="floating-banner hidden">TAP / JUMP TO STRIKE BOSS!</div>
+
+    <div id="touch-controls" class="hidden">
+      <button id="ability-btn">⚡ Ability</button>
+      <div class="dpad">
+        <button id="btn-left" aria-label="Left">◀</button>
+        <button id="btn-slide" aria-label="Slide">▼</button>
+        <button id="btn-jump" aria-label="Jump">▲</button>
+        <button id="btn-right" aria-label="Right">▶</button>
+      </div>
+      <button id="tap-btn">STRIKE</button>
+    </div>
+
+    <!-- Loading -->
+    <div id="loading-overlay" class="overlay">
+      <div class="panel">
+        <div class="title">COSMIC HERO DASH</div>
+        <div id="loading-msg" class="subtitle">Loading 3D engine &amp; Blood/WASM core...</div>
+      </div>
+    </div>
+
+    <!-- Main Menu -->
+    <div id="menu-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="title">COSMIC HERO DASH</div>
+        <div class="subtitle">True 3D Endless Runner · Powered by Blood → WASM</div>
+        <div class="meta-row">
+          <span class="pill">🏆 <span id="meta-best">0</span></span>
+          <span class="pill">💎 <span id="meta-gems">0</span></span>
+          <span class="pill">🎖 <span id="meta-tokens">0</span></span>
+        </div>
+        <div id="world-select" class="chips"></div>
+        <button id="play-btn" class="btn">▶ PLAY</button>
+        <div class="meta-row" style="width:100%;max-width:260px">
+          <button id="chars-btn" class="btn secondary" style="flex:1;padding:12px 10px;font-size:14px">HEROES</button>
+          <button id="ach-btn" class="btn secondary" style="flex:1;padding:12px 10px;font-size:14px">🏅 GOALS</button>
+        </div>
+        <div class="meta-row">
+          <button id="boss-practice-btn" class="chip">⚔ Boss Arena</button>
+          <a href="./preview3d.html" class="chip" style="text-decoration:none">🧊 3D Models</a>
+        </div>
+        <div class="subtitle">Tap left/right or swipe/arrows · Space: Ability · C: Camera · P: Pause</div>
+      </div>
+    </div>
+
+    <!-- Character Select -->
+    <div id="chars-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="title" style="font-size:26px">HERO SELECT</div>
+        <div id="char-grid" class="char-grid"></div>
+        <div class="subtitle">Placeholder tribute skins — unlock by clearing bosses</div>
+        <button id="chars-back-btn" class="btn secondary">BACK</button>
+      </div>
+    </div>
+
+    <!-- Achievements / Goals -->
+    <div id="ach-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="title" style="font-size:26px">MEDALS &amp; STATS</div>
+        <div id="ach-list" class="stat-box" style="text-align:left;max-height:260px;overflow-y:auto"></div>
+        <button id="ach-back-btn" class="btn secondary">BACK</button>
+      </div>
+    </div>
+
+    <!-- Pause -->
+    <div id="pause-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="title" style="font-size:28px">PAUSED</div>
+        <button id="resume-btn" class="btn">RESUME</button>
+        <button id="quit-btn" class="btn secondary">MAIN MENU</button>
+      </div>
+    </div>
+
+    <!-- RUN Game Over -->
+    <div id="gameover-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="title" style="font-size:28px">GAME OVER</div>
+        <div class="stat-box">
+          <div>Distance: <strong id="go-dist">0m</strong></div>
+          <div>Coins: <strong id="go-coins">0</strong></div>
+          <div>Best Score: <strong id="go-best">0</strong></div>
+        </div>
+        <button id="play-again-btn" class="btn">PLAY AGAIN</button>
+        <button id="go-chars-btn" class="btn secondary">CHANGE HERO</button>
+      </div>
+    </div>
+
+    <!-- BOSS Win -->
+    <div id="boss-win-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="title" style="font-size:28px">BOSS DEFEATED!</div>
+        <div id="boss-win-msg" class="subtitle"></div>
+        <button id="boss-win-next-btn" class="btn">NEXT WORLD</button>
+        <button id="boss-win-menu-btn" class="btn secondary">MAIN MENU</button>
+      </div>
+    </div>
+
+    <!-- BOSS Lose -->
+    <div id="boss-lose-overlay" class="overlay hidden">
+      <div class="panel">
+        <div class="title" style="font-size:28px">DEFEATED</div>
+        <div class="subtitle">Dodge the attack timeline and strike during green openings!</div>
+        <button id="retry-boss-btn" class="btn">RETRY BOSS</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <script type="module" src="./js/main.js?v=13"></script>
+</body>
+</html>
